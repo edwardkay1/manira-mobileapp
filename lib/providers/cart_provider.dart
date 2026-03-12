@@ -1,118 +1,92 @@
-import 'package:get/get.dart';
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/cart_item.dart';
-import '../services/local_storage_service.dart';
 
-class CartProvider extends GetxController {
-  final LocalStorageService _localStorageService = LocalStorageService();
+class CartProvider extends ChangeNotifier {
+  static const _key = 'manira_cart';
 
-  final RxList<CartItem> cartItems = RxList<CartItem>([]);
-  final RxBool isLoading = false.obs;
+  List<CartItem> _items = [];
 
-  @override
-  void onInit() {
-    super.onInit();
-    loadCartItems();
-  }
+  List<CartItem> get items => _items;
+  int get itemCount => _items.length;
+  int get totalQuantity => _items.fold(0, (s, i) => s + i.quantity);
+  double get totalPrice => _items.fold(0.0, (s, i) => s + i.totalPrice);
 
-  /// Load cart items from local storage
-  Future<void> loadCartItems() async {
+  bool isInCart(String productId) =>
+      _items.any((i) => i.productId == productId);
+
+  CartItem? getItem(String productId) {
     try {
-      isLoading.value = true;
-      final items = await _localStorageService.getCartItems();
-      cartItems.assignAll(items);
-    } catch (e) {
-      print('Error loading cart: $e');
-    } finally {
-      isLoading.value = false;
+      return _items.firstWhere((i) => i.productId == productId);
+    } catch (_) {
+      return null;
     }
   }
 
-  /// Add item to cart
-  void addToCart(CartItem item) {
-    final existingIndex = cartItems.indexWhere(
-      (cartItem) => cartItem.productId == item.productId,
-    );
+  /// Items grouped by sellerId
+  Map<String, List<CartItem>> get itemsBySeller {
+    final map = <String, List<CartItem>>{};
+    for (final item in _items) {
+      map.putIfAbsent(item.sellerId, () => []).add(item);
+    }
+    return map;
+  }
 
-    if (existingIndex >= 0) {
-      // Update quantity if item already exists
-      cartItems[existingIndex] = cartItems[existingIndex].copyWith(
-        quantity: cartItems[existingIndex].quantity + item.quantity,
+  CartProvider() {
+    _load();
+  }
+
+  Future<void> _load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = prefs.getString(_key);
+    if (json != null) {
+      try {
+        _items = CartItem.listFromJson(json);
+        notifyListeners();
+      } catch (_) {}
+    }
+  }
+
+  Future<void> _save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_key, CartItem.listToJson(_items));
+  }
+
+  void addToCart(CartItem item) {
+    final idx = _items.indexWhere((i) => i.productId == item.productId);
+    if (idx >= 0) {
+      _items[idx] = _items[idx].copyWith(
+        quantity: _items[idx].quantity + item.quantity,
       );
     } else {
-      // Add new item
-      cartItems.add(item);
+      _items = [..._items, item];
     }
-
-    _saveCartToStorage();
+    _save();
+    notifyListeners();
   }
 
-  /// Remove item from cart
   void removeFromCart(String productId) {
-    cartItems.removeWhere((item) => item.productId == productId);
-    _saveCartToStorage();
+    _items = _items.where((i) => i.productId != productId).toList();
+    _save();
+    notifyListeners();
   }
 
-  /// Update item quantity
-  void updateQuantity(String productId, int newQuantity) {
-    if (newQuantity <= 0) {
+  void updateQuantity(String productId, int qty) {
+    if (qty <= 0) {
       removeFromCart(productId);
       return;
     }
-
-    final index = cartItems.indexWhere((item) => item.productId == productId);
-    if (index >= 0) {
-      cartItems[index] = cartItems[index].copyWith(quantity: newQuantity);
-      _saveCartToStorage();
+    final idx = _items.indexWhere((i) => i.productId == productId);
+    if (idx >= 0) {
+      _items[idx] = _items[idx].copyWith(quantity: qty);
+      _save();
+      notifyListeners();
     }
   }
 
-  /// Clear cart
   void clearCart() {
-    cartItems.clear();
-    _localStorageService.clearCart();
-  }
-
-  /// Calculate total price
-  double get totalPrice {
-    return cartItems.fold(0, (sum, item) => sum + item.totalPrice);
-  }
-
-  /// Get cart item count
-  int get itemCount => cartItems.length;
-
-  /// Get total quantity of items
-  int get totalQuantity {
-    return cartItems.fold(0, (sum, item) => sum + item.quantity);
-  }
-
-  /// Group items by seller
-  Map<String, List<CartItem>> get itemsByeller {
-    final Map<String, List<CartItem>> grouped = {};
-    for (var item in cartItems) {
-      if (!grouped.containsKey(item.sellerId)) {
-        grouped[item.sellerId] = [];
-      }
-      grouped[item.sellerId]!.add(item);
-    }
-    return grouped;
-  }
-
-  /// Save cart to local storage
-  Future<void> _saveCartToStorage() async {
-    await _localStorageService.saveCartItems(cartItems);
-  }
-
-  /// Check if product is in cart
-  bool isInCart(String productId) {
-    return cartItems.any((item) => item.productId == productId);
-  }
-
-  /// Get cart item by product ID
-  CartItem? getCartItem(String productId) {
-    try {
-      return cartItems.firstWhere((item) => item.productId == productId);
-    } catch (e) {
-      return null;
-    }
+    _items = [];
+    _save();
+    notifyListeners();
   }
 }

@@ -1,92 +1,85 @@
 import 'package:flutter/material.dart';
-import 'package:animate_do/animate_do.dart';
-import '../../config/theme.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 class SplashScreen extends StatefulWidget {
-  const SplashScreen({Key? key}) : super(key: key);
+  const SplashScreen({super.key});
 
   @override
   State<SplashScreen> createState() => _SplashScreenState();
 }
 
-class _SplashScreenState extends State<SplashScreen> {
+class _SplashScreenState extends State<SplashScreen>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _fade;
+
   @override
   void initState() {
     super.initState();
-    _navigateToHome();
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 900));
+    _fade = CurvedAnimation(parent: _ctrl, curve: Curves.easeIn);
+    _ctrl.forward();
+    _navigate();
   }
 
-  void _navigateToHome() {
-    Future.delayed(const Duration(seconds: 3), () {
-      if (mounted) {
-        Navigator.of(context).pushReplacementNamed('/home');
-      }
-    });
+  Future<void> _navigate() async {
+    await Future.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
+    Navigator.pushReplacementNamed(context, '/market');
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.white,
-      body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            FadeInDown(
-              duration: const Duration(milliseconds: 800),
-              child: Container(
-                width: 120,
-                height: 120,
+      backgroundColor: const Color(0xFF0B1F3A),
+      body: FadeTransition(
+        opacity: _fade,
+        child: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 100,
+                height: 100,
                 decoration: BoxDecoration(
-                  color: AppColors.primaryOrange,
-                  borderRadius: BorderRadius.circular(AppBorderRadius.large),
+                  color: const Color(0xFFF57C00),
+                  borderRadius: BorderRadius.circular(24),
                 ),
-                child: Center(
-                  child: Text(
-                    'M',
-                    style: AppTypography.heroLarge.copyWith(
-                      color: AppColors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppSpacing.xl),
-            FadeInUp(
-              duration: const Duration(milliseconds: 800),
-              delay: const Duration(milliseconds: 200),
-              child: Text(
-                'Manira Store',
-                style: AppTypography.sectionTitleLarge,
-              ),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            FadeInUp(
-              duration: const Duration(milliseconds: 800),
-              delay: const Duration(milliseconds: 400),
-              child: Text(
-                'WhatsApp Commerce Platform',
-                style: AppTypography.bodyMedium.copyWith(
-                  color: AppColors.textSecondary,
+                child: const Center(
+                  child: Text('M',
+                      style: TextStyle(
+                          fontSize: 52,
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white)),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpacing.xxxl),
-            FadeInUp(
-              duration: const Duration(milliseconds: 800),
-              delay: const Duration(milliseconds: 600),
-              child: SizedBox(
-                width: 40,
-                height: 40,
+              const SizedBox(height: 24),
+              const Text('Manira',
+                  style: TextStyle(
+                      fontSize: 36,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                      letterSpacing: -0.5)),
+              const SizedBox(height: 8),
+              const Text("Uganda's WhatsApp Marketplace",
+                  style: TextStyle(
+                      fontSize: 14, color: Color(0xFF94A3B8))),
+              const SizedBox(height: 60),
+              const SizedBox(
+                width: 24,
+                height: 24,
                 child: CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    AppColors.primaryOrange,
-                  ),
-                  strokeWidth: 3,
-                ),
+                    strokeWidth: 2.5, color: Color(0xFFF57C00)),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

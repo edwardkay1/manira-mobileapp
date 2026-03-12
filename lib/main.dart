@@ -6,7 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'providers/auth_provider.dart';
 import 'providers/product_provider.dart';
 import 'providers/cart_provider.dart';
-import 'screens/splash/splash_screen.dart';
+import 'screens/splash/splash_screen.dart'; // kept for branded launch
 import 'screens/home/market_screen.dart';
 import 'screens/product/product_detail_screen.dart';
 import 'screens/cart/cart_screen.dart';
@@ -134,7 +134,7 @@ class ManiraApp extends StatelessWidget {
     final name = settings.name ?? '/';
     switch (name) {
       case '/':
-        return _fade(const SplashScreen());
+        return _fade(const MarketScreen()); // Market IS the home
       case '/market':
         return _fade(const MarketScreen());
       case '/cart':

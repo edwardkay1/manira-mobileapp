@@ -1,284 +1,194 @@
 import 'package:flutter/material.dart';
-import 'package:get/get.dart';
-import '../../config/theme.dart';
+import 'package:provider/provider.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
-import '../../utils/extensions.dart';
-import '../../utils/validators.dart';
-import '../../widgets/custom_widgets.dart';
 
 class SignupScreen extends StatefulWidget {
-  const SignupScreen({Key? key}) : super(key: key);
-
+  const SignupScreen({super.key});
   @override
   State<SignupScreen> createState() => _SignupScreenState();
 }
 
 class _SignupScreenState extends State<SignupScreen> {
-  late TextEditingController _nameController;
-  late TextEditingController _emailController;
-  late TextEditingController _passwordController;
-  late TextEditingController _confirmPasswordController;
-
   final _formKey = GlobalKey<FormState>();
-  bool _agreedToTerms = false;
-  bool _showPassword = false;
-  bool _showConfirmPassword = false;
-
-  late AuthProvider _authProvider;
-
-  @override
-  void initState() {
-    super.initState();
-    _nameController = TextEditingController();
-    _emailController = TextEditingController();
-    _passwordController = TextEditingController();
-    _confirmPasswordController = TextEditingController();
-    _authProvider = Get.find<AuthProvider>();
-  }
+  final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _shopCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _locationCtrl = TextEditingController();
+  bool _obscure = true;
+  bool _isSeller = false;
 
   @override
   void dispose() {
-    _nameController.dispose();
-    _emailController.dispose();
-    _passwordController.dispose();
-    _confirmPasswordController.dispose();
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _shopCtrl.dispose();
+    _phoneCtrl.dispose();
+    _locationCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _handleSignup() async {
-    if (!_formKey.currentState!.validate()) {
-      return;
-    }
-
-    if (!_agreedToTerms) {
-      Get.snackbar(
-        'Terms Required',
-        'Please agree to terms and conditions',
-        backgroundColor: AppColors.error,
-        colorText: AppColors.white,
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
+    final auth = context.read<AuthProvider>();
+    final err = await auth.signUp(
+      email: _emailCtrl.text.trim(),
+      password: _passCtrl.text,
+      displayName: _nameCtrl.text.trim(),
+    );
+    if (!mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err), backgroundColor: const Color(0xFFEF4444)),
       );
       return;
     }
-
-    await _authProvider.signUpWithEmail(
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
-      displayName: _nameController.text.trim(),
-    );
-
-    if (_authProvider.currentUser.value != null) {
-      Get.offNamed('/home');
+    if (_isSeller && auth.user != null) {
+      final trialEnds = DateTime.now().add(const Duration(days: 7));
+      await FirebaseFirestore.instance.collection('sellers').add({
+        'userId': auth.user!.id,
+        'email': auth.user!.email,
+        'shopName': _shopCtrl.text.trim(),
+        'phone': _phoneCtrl.text.trim(),
+        'location': _locationCtrl.text.trim(),
+        'bio': '',
+        'plan': 'free',
+        'trialEndsAt': Timestamp.fromDate(trialEnds),
+        'rentExpiresAt': null,
+        'isApproved': true,
+        'productCount': 0,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(context, '/seller/dashboard', (_) => false);
+    } else {
+      Navigator.pushNamedAndRemoveUntil(context, '/', (_) => false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text('Create Account'),
-        centerTitle: true,
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Color(0xFF0B1F3A)),
       ),
-      body: SingleChildScrollView(
-        child: Padding(
-          padding: const EdgeInsets.all(AppSpacing.lg),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
           child: Form(
             key: _formKey,
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                // Heading
-                Text(
-                  'Welcome to Manira',
-                  style: AppTypography.heading1.copyWith(
-                    color: AppColors.textDark,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.sm),
-                Text(
-                  'Start selling or shopping today',
-                  style: AppTypography.body.copyWith(
-                    color: AppColors.textSecondary,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: AppSpacing.xl),
+                const Text('Create account',
+                    style: TextStyle(
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                        color: Color(0xFF0B1F3A))),
+                const SizedBox(height: 6),
+                const Text('Join the Manira marketplace',
+                    style: TextStyle(fontSize: 15, color: Color(0xFF6B7280))),
+                const SizedBox(height: 24),
 
-                // Name Field
-                CustomTextInput(
-                  controller: _nameController,
-                  label: 'Full Name',
-                  hintText: 'Enter your full name',
-                  prefixIcon: Icons.person_outline,
-                  validator: (value) {
-                    if (value == null || value.isEmpty) {
-                      return 'Name is required';
-                    }
-                    if (value.length < 2) {
-                      return 'Name must be at least 2 characters';
-                    }
-                    return null;
-                  },
+                // Toggle: Buyer / Seller
+                Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE5E7EB),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(children: [
+                    Expanded(child: _ToggleBtn(label: 'Buyer', selected: !_isSeller,
+                        onTap: () => setState(() => _isSeller = false))),
+                    Expanded(child: _ToggleBtn(label: 'Seller', selected: _isSeller,
+                        onTap: () => setState(() => _isSeller = true))),
+                  ]),
                 ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: 20),
 
-                // Email Field
-                CustomTextInput(
-                  controller: _emailController,
-                  label: 'Email Address',
-                  hintText: 'Enter your email',
+                _Field(controller: _nameCtrl, label: 'Full Name', hint: 'Your name',
+                    validator: (v) => (v == null || v.isEmpty) ? 'Required' : null),
+                const SizedBox(height: 16),
+
+                if (_isSeller) ...[
+                  _Field(controller: _shopCtrl, label: 'Shop Name', hint: 'My Shop',
+                      validator: (v) => (v == null || v.isEmpty) ? 'Required' : null),
+                  const SizedBox(height: 16),
+                  _Field(controller: _phoneCtrl, label: 'WhatsApp Number',
+                      hint: '0701234567', keyboardType: TextInputType.phone,
+                      validator: (v) => (v == null || v.isEmpty) ? 'Required' : null),
+                  const SizedBox(height: 16),
+                  _Field(controller: _locationCtrl, label: 'Location',
+                      hint: 'e.g. Kampala, Uganda',
+                      validator: (v) => (v == null || v.isEmpty) ? 'Required' : null),
+                  const SizedBox(height: 16),
+                ],
+
+                _Field(
+                  controller: _emailCtrl,
+                  label: 'Email',
+                  hint: 'you@example.com',
                   keyboardType: TextInputType.emailAddress,
-                  prefixIcon: Icons.email_outlined,
-                  validator: (value) =>
-                      Validators.validateEmail(value ?? ''),
+                  validator: (v) =>
+                      (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
                 ),
-                const SizedBox(height: AppSpacing.lg),
-
-                // Password Field
-                CustomTextInput(
-                  controller: _passwordController,
+                const SizedBox(height: 16),
+                _Field(
+                  controller: _passCtrl,
                   label: 'Password',
-                  hintText: 'Create a strong password',
-                  obscureText: !_showPassword,
-                  prefixIcon: Icons.lock_outline,
-                  suffixIcon: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _showPassword = !_showPassword;
-                      });
-                    },
-                    child: Icon(
-                      _showPassword
-                          ? Icons.visibility_rounded
-                          : Icons.visibility_off_rounded,
-                    ),
+                  hint: '••••••••',
+                  obscure: _obscure,
+                  suffix: IconButton(
+                    icon: Icon(_obscure ? Icons.visibility_off : Icons.visibility,
+                        color: const Color(0xFF9CA3AF), size: 20),
+                    onPressed: () => setState(() => _obscure = !_obscure),
                   ),
-                  validator: (value) =>
-                      Validators.validatePassword(value ?? ''),
+                  validator: (v) =>
+                      (v == null || v.length < 6) ? 'Min 6 characters' : null,
                 ),
-                const SizedBox(height: AppSpacing.md),
-                _PasswordStrengthIndicator(
-                  password: _passwordController.text,
-                ),
-                const SizedBox(height: AppSpacing.lg),
+                const SizedBox(height: 24),
 
-                // Confirm Password Field
-                CustomTextInput(
-                  controller: _confirmPasswordController,
-                  label: 'Confirm Password',
-                  hintText: 'Re-enter your password',
-                  obscureText: !_showConfirmPassword,
-                  prefixIcon: Icons.lock_outline,
-                  suffixIcon: GestureDetector(
-                    onTap: () {
-                      setState(() {
-                        _showConfirmPassword = !_showConfirmPassword;
-                      });
-                    },
-                    child: Icon(
-                      _showConfirmPassword
-                          ? Icons.visibility_rounded
-                          : Icons.visibility_off_rounded,
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: auth.loading ? null : _submit,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFF57C00),
+                      foregroundColor: Colors.white,
+                      elevation: 0,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
                     ),
-                  ),
-                  validator: (value) {
-                    if (value != _passwordController.text) {
-                      return 'Passwords do not match';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: AppSpacing.xl),
-
-                // Terms Checkbox
-                Row(
-                  children: [
-                    Checkbox(
-                      value: _agreedToTerms,
-                      onChanged: (value) {
-                        setState(() {
-                          _agreedToTerms = value ?? false;
-                        });
-                      },
-                      activeColor: AppColors.primaryOrange,
-                    ),
-                    Expanded(
-                      child: GestureDetector(
-                        onTap: () {
-                          Get.toNamed('/terms');
-                        },
-                        child: Text(
-                          'I agree to Terms & Conditions',
-                          style: AppTypography.body.copyWith(
-                            color: AppColors.primaryOrange,
-                            decoration: TextDecoration.underline,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xl),
-
-                // Signup Button
-                Obx(
-                  () => CustomButton(
-                    label: 'Create Account',
-                    isLoading: _authProvider.isLoading.value,
-                    onPressed: _handleSignup,
+                    child: auth.loading
+                        ? const SizedBox(
+                            height: 20, width: 20,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2, color: Colors.white))
+                        : Text(_isSeller ? 'Create Seller Account' : 'Sign Up',
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w700)),
                   ),
                 ),
-                const SizedBox(height: AppSpacing.lg),
-
-                // Login Link
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      'Already have an account? ',
-                      style: AppTypography.body,
-                    ),
-                    GestureDetector(
-                      onTap: () => Get.toNamed('/login'),
-                      child: Text(
-                        'Login',
-                        style: AppTypography.bodySemibold.copyWith(
-                          color: AppColors.primaryOrange,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.xl),
-
-                // Divider
-                Row(
-                  children: [
-                    const Expanded(child: Divider()),
-                    Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: AppSpacing.md),
-                      child: Text(
-                        'OR',
-                        style: AppTypography.labelSmall.copyWith(
-                          color: AppColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    const Expanded(child: Divider()),
-                  ],
-                ),
-                const SizedBox(height: AppSpacing.lg),
-
-                // Google Sign In (placeholder)
-                CustomButton(
-                  label: 'Sign up with Google',
-                  variant: ButtonVariant.secondary,
-                  prefixIcon: Icons.g_translate,
-                  onPressed: () {
-                    Get.snackbar('Coming Soon', 'Google Sign-in coming soon');
-                  },
-                ),
+                const SizedBox(height: 24),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  const Text('Already have an account? ',
+                      style: TextStyle(color: Color(0xFF6B7280))),
+                  GestureDetector(
+                    onTap: () => Navigator.pushReplacementNamed(context, '/login'),
+                    child: const Text('Sign In',
+                        style: TextStyle(
+                            color: Color(0xFFF57C00),
+                            fontWeight: FontWeight.w700)),
+                  ),
+                ]),
               ],
             ),
           ),
@@ -288,79 +198,74 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 }
 
-class _PasswordStrengthIndicator extends StatelessWidget {
-  final String password;
-
-  const _PasswordStrengthIndicator({
-    Key? key,
-    required this.password,
-  }) : super(key: key);
-
-  int _calculateStrength() {
-    if (password.isEmpty) return 0;
-    int strength = 0;
-    if (password.length >= 8) strength++;
-    if (password.length >= 12) strength++;
-    if (RegExp(r'[A-Z]').hasMatch(password)) strength++;
-    if (RegExp(r'[0-9]').hasMatch(password)) strength++;
-    if (RegExp(r'[!@#$%^&*(),.?":{}|<>]').hasMatch(password)) strength++;
-    return strength;
-  }
-
-  String _getStrengthLabel() {
-    final strength = _calculateStrength();
-    if (strength <= 1) return 'Weak';
-    if (strength <= 2) return 'Fair';
-    if (strength <= 3) return 'Good';
-    return 'Strong';
-  }
-
-  Color _getStrengthColor() {
-    final strength = _calculateStrength();
-    if (strength <= 1) return AppColors.error;
-    if (strength <= 2) return Colors.orange;
-    if (strength <= 3) return Colors.blue;
-    return AppColors.success;
-  }
-
+class _ToggleBtn extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  const _ToggleBtn({required this.label, required this.selected, required this.onTap});
   @override
   Widget build(BuildContext context) {
-    final strength = _calculateStrength();
-    final maxStrength = 5;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              'Password Strength',
-              style: AppTypography.labelSmall.copyWith(
-                color: AppColors.textSecondary,
-              ),
-            ),
-            Text(
-              _getStrengthLabel(),
-              style: AppTypography.labelSmall.copyWith(
-                color: _getStrengthColor(),
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-          ],
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? Colors.white : Colors.transparent,
+          borderRadius: BorderRadius.circular(9),
+          boxShadow: selected ? [const BoxShadow(color: Color(0x1A000000), blurRadius: 4)] : [],
         ),
-        const SizedBox(height: AppSpacing.sm),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(AppBorderRadius.small),
-          child: LinearProgressIndicator(
-            value: strength / maxStrength,
-            minHeight: 6,
-            backgroundColor: AppColors.lightBackground,
-            valueColor:
-                AlwaysStoppedAnimation<Color>(_getStrengthColor()),
-          ),
+        child: Center(
+          child: Text(label,
+              style: TextStyle(
+                  fontWeight: FontWeight.w600,
+                  color: selected ? const Color(0xFF0B1F3A) : const Color(0xFF6B7280))),
         ),
-      ],
+      ),
     );
+  }
+}
+
+class _Field extends StatelessWidget {
+  final TextEditingController controller;
+  final String label;
+  final String hint;
+  final bool obscure;
+  final Widget? suffix;
+  final TextInputType? keyboardType;
+  final String? Function(String?)? validator;
+  const _Field({required this.controller, required this.label, required this.hint,
+      this.obscure = false, this.suffix, this.keyboardType, this.validator});
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600,
+          color: Color(0xFF374151))),
+      const SizedBox(height: 6),
+      TextFormField(
+        controller: controller,
+        obscureText: obscure,
+        keyboardType: keyboardType,
+        validator: validator,
+        decoration: InputDecoration(
+          hintText: hint,
+          hintStyle: const TextStyle(color: Color(0xFF9CA3AF)),
+          suffixIcon: suffix,
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+          enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFE5E7EB))),
+          focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFF57C00), width: 2)),
+          errorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFEF4444))),
+          focusedErrorBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12),
+              borderSide: const BorderSide(color: Color(0xFFEF4444), width: 2)),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+        ),
+      ),
+    ]);
   }
 }

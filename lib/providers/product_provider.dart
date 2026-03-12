@@ -1,105 +1,84 @@
-import 'package:get/get.dart';
+import 'package:flutter/foundation.dart';
 import '../models/product.dart';
 import '../services/firebase_service.dart';
 
-class ProductProvider extends GetxController {
-  final FirebaseService _firebaseService = FirebaseService();
+class ProductProvider extends ChangeNotifier {
+  final _svc = FirebaseService();
 
-  final RxList<Product> products = RxList<Product>([]);
-  final RxList<Product> filteredProducts = RxList<Product>([]);
-  final RxBool isLoading = false.obs;
-  final RxString errorMessage = ''.obs;
-  final RxString searchQuery = ''.obs;
-  final RxString selectedCategory = ''.obs;
+  List<Product> _all = [];
+  List<Product> _filtered = [];
+  bool _loading = false;
+  String _error = '';
+  String _search = '';
+  String _category = '';
 
-  /// Get all products
-  Future<void> getProducts() async {
+  List<Product> get products => _filtered;
+  bool get loading => _loading;
+  String get error => _error;
+  String get search => _search;
+  String get category => _category;
+
+  Future<void> fetchAll({bool activeOnly = false}) async {
+    _loading = true;
+    _error = '';
+    notifyListeners();
     try {
-      isLoading.value = true;
-      errorMessage.value = '';
-
-      final fetchedProducts = await _firebaseService.getProducts();
-      products.assignAll(fetchedProducts);
-      filteredProducts.assignAll(fetchedProducts);
+      _all = activeOnly
+          ? await _svc.getActiveProducts()
+          : await _svc.getAllProducts();
+      _apply();
     } catch (e) {
-      errorMessage.value = e.toString();
+      _error = e.toString();
     } finally {
-      isLoading.value = false;
+      _loading = false;
+      notifyListeners();
     }
   }
 
-  /// Search products
-  void searchProducts(String query) {
-    searchQuery.value = query;
-    _applyFilters();
+  void setSearch(String q) {
+    _search = q;
+    _apply();
+    notifyListeners();
   }
 
-  /// Filter by category
-  void filterByCategory(String category) {
-    selectedCategory.value = category;
-    _applyFilters();
+  void setCategory(String cat) {
+    _category = cat;
+    _apply();
+    notifyListeners();
   }
 
-  /// Apply filters
-  void _applyFilters() {
-    List<Product> result = products;
+  void clearFilters() {
+    _search = '';
+    _category = '';
+    _apply();
+    notifyListeners();
+  }
 
-    // Apply search filter
-    if (searchQuery.value.isNotEmpty) {
+  void _apply() {
+    var result = _all;
+    if (_search.isNotEmpty) {
+      final q = _search.toLowerCase();
       result = result
-          .where((product) =>
-              product.name.toLowerCase().contains(searchQuery.value.toLowerCase()) ||
-              product.description.toLowerCase().contains(searchQuery.value.toLowerCase()))
+          .where((p) =>
+              p.name.toLowerCase().contains(q) ||
+              (p.brand?.toLowerCase().contains(q) ?? false) ||
+              p.shopName.toLowerCase().contains(q) ||
+              p.category.toLowerCase().contains(q))
           .toList();
     }
-
-    // Apply category filter
-    if (selectedCategory.value.isNotEmpty) {
+    if (_category.isNotEmpty) {
       result = result
-          .where((product) => product.category == selectedCategory.value)
+          .where((p) => p.category.toLowerCase() == _category.toLowerCase())
           .toList();
     }
-
-    filteredProducts.assignAll(result);
+    _filtered = result;
   }
 
-  /// Get product by ID
-  Future<Product?> getProductById(String productId) async {
+  Future<Product?> getById(String id) async {
     try {
-      return await _firebaseService.getProduct(productId);
-    } catch (e) {
-      errorMessage.value = e.toString();
+      return await _svc.getProduct(id);
+    } catch (_) {
       return null;
     }
-  }
-
-  /// Get products by category
-  Future<List<Product>> getProductsByCategory(String category) async {
-    try {
-      return await _firebaseService.getProductsByCategory(category);
-    } catch (e) {
-      errorMessage.value = e.toString();
-      return [];
-    }
-  }
-
-  /// Listen to products stream
-  void listenToProducts() {
-    _firebaseService.productsStream().listen(
-      (fetchedProducts) {
-        products.assignAll(fetchedProducts);
-        _applyFilters();
-      },
-      onError: (error) {
-        errorMessage.value = error.toString();
-      },
-    );
-  }
-
-  /// Clear filters
-  void clearFilters() {
-    searchQuery.value = '';
-    selectedCategory.value = '';
-    filteredProducts.assignAll(products);
   }
 }

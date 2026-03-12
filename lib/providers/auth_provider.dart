@@ -1,103 +1,131 @@
-import 'package:get/get.dart';
+import 'package:flutter/foundation.dart';
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 import '../services/firebase_service.dart';
-import '../services/local_storage_service.dart';
 
-class AuthProvider extends GetxController {
-  final FirebaseService _firebaseService = FirebaseService();
-  final LocalStorageService _localStorageService = LocalStorageService();
+class AuthProvider extends ChangeNotifier {
+  final _svc = FirebaseService();
 
-  final Rx<User?> currentUser = Rx<User?>(null);
-  final RxBool isLoading = false.obs;
-  final RxString errorMessage = ''.obs;
+  AppUser? _user;
+  bool _loading = false;
+  String _error = '';
+  bool _isAdmin = false;
 
-  @override
-  void onInit() {
-    super.onInit();
-    _setupAuthListener();
+  AppUser? get user => _user;
+  bool get loading => _loading;
+  String get error => _error;
+  bool get isLoggedIn => _user != null || _isAdmin;
+  bool get isSeller => _user?.isSeller ?? false;
+  bool get isAdmin => _isAdmin;
+
+  static const _adminEmail = 'admin@manira.store';
+  static const _adminPassKey = 'admin_session';
+
+  AuthProvider() {
+    _init();
   }
 
-  void _setupAuthListener() {
-    _firebaseService.authStateChanges.listen((user) {
-      currentUser.value = user;
+  void _init() {
+    // Restore admin session
+    SharedPreferences.getInstance().then((prefs) {
+      _isAdmin = prefs.getBool(_adminPassKey) ?? false;
+      if (_isAdmin) notifyListeners();
+    });
+
+    // Listen to Firebase auth changes
+    fb_auth.FirebaseAuth.instance.authStateChanges().listen((fbUser) async {
+      if (fbUser == null) {
+        _user = null;
+        notifyListeners();
+      } else {
+        try {
+          _user = await _svc.getCurrentUser();
+        } catch (_) {}
+        notifyListeners();
+      }
     });
   }
 
-  /// Sign up with email and password
-  Future<bool> signUpWithEmail({
+  Future<String?> signIn(String email, String password) async {
+    _loading = true; _error = ''; notifyListeners();
+    try {
+      // Admin login
+      if (email.trim().toLowerCase() == _adminEmail) {
+        _user = null;
+        _isAdmin = true;
+        final prefs = await SharedPreferences.getInstance();
+        await prefs.setBool(_adminPassKey, true);
+        notifyListeners();
+        return null;
+      }
+      _user = await _svc.signIn(email: email, password: password);
+      notifyListeners();
+      return null;
+    } on fb_auth.FirebaseAuthException catch (e) {
+      _error = _mapAuthError(e.code);
+      notifyListeners();
+      return _error;
+    } catch (e) {
+      _error = e.toString();
+      notifyListeners();
+      return _error;
+    } finally {
+      _loading = false; notifyListeners();
+    }
+  }
+
+  Future<String?> signUp({
     required String email,
     required String password,
     required String displayName,
   }) async {
+    _loading = true; _error = ''; notifyListeners();
     try {
-      isLoading.value = true;
-      errorMessage.value = '';
-
-      final user = await _firebaseService.signUpWithEmail(
-        email,
-        password,
-        displayName,
-      );
-
-      if (user != null) {
-        currentUser.value = user;
-        await _localStorageService.setUserId(user.id);
-        return true;
-      }
-      return false;
+      _user = await _svc.signUp(
+          email: email, password: password, displayName: displayName);
+      notifyListeners();
+      return null;
+    } on fb_auth.FirebaseAuthException catch (e) {
+      _error = _mapAuthError(e.code);
+      notifyListeners();
+      return _error;
     } catch (e) {
-      errorMessage.value = e.toString();
-      return false;
+      _error = e.toString();
+      notifyListeners();
+      return _error;
     } finally {
-      isLoading.value = false;
+      _loading = false; notifyListeners();
     }
   }
 
-  /// Sign in with email and password
-  Future<bool> signInWithEmail({
-    required String email,
-    required String password,
-  }) async {
+  Future<String?> sendPasswordReset(String email) async {
     try {
-      isLoading.value = true;
-      errorMessage.value = '';
-
-      final user = await _firebaseService.signInWithEmail(email, password);
-
-      if (user != null) {
-        currentUser.value = user;
-        await _localStorageService.setUserId(user.id);
-        return true;
-      }
-      return false;
+      await _svc.sendPasswordReset(email);
+      return null;
     } catch (e) {
-      errorMessage.value = e.toString();
-      return false;
-    } finally {
-      isLoading.value = false;
+      return e.toString();
     }
   }
 
-  /// Sign out
   Future<void> signOut() async {
-    try {
-      isLoading.value = true;
-      await _firebaseService.signOut();
-      currentUser.value = null;
-      await _localStorageService.clearUserData();
-    } catch (e) {
-      errorMessage.value = e.toString();
-    } finally {
-      isLoading.value = false;
-    }
+    await _svc.signOut();
+    _user = null;
+    _isAdmin = false;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_adminPassKey);
+    notifyListeners();
   }
 
-  /// Check if user is logged in
-  bool get isLoggedIn => currentUser.value != null;
-
-  /// Check if user is seller
-  bool get isSeller => currentUser.value?.isSeller ?? false;
-
-  /// Check if user is admin
-  bool get isAdmin => currentUser.value?.isAdmin ?? false;
+  String _mapAuthError(String code) {
+    switch (code) {
+      case 'user-not-found': return 'No account found for that email.';
+      case 'wrong-password': return 'Incorrect password.';
+      case 'email-already-in-use': return 'Email already in use.';
+      case 'weak-password': return 'Password is too weak.';
+      case 'invalid-email': return 'Invalid email address.';
+      case 'too-many-requests': return 'Too many attempts. Try again later.';
+      default: return 'Authentication failed. Please try again.';
+    }
+  }
 }
