@@ -2,7 +2,7 @@
 
 **WhatsApp-first e-commerce marketplace for Uganda.** A Flutter storefront where customers browse verified seller shops, order products, and complete transactions through WhatsApp deep-linking — with mobile money payments via MarzPay.
 
-> This is the mobile app component of the Manira ecosystem. It pairs with the [web marketplace](https://github.com/edkaydev/manira).
+> This is the mobile app component of the Manira ecosystem; the web marketplace is a separate repository.
 
 ## Overview
 
@@ -34,6 +34,13 @@ flutter pub get
 
 # 2. Launch the app
 flutter run
+
+# 3. Run tests
+flutter test
+
+# 4. Build release binaries
+flutter build apk
+flutter build ios
 ```
 
 ### Configuration
@@ -60,4 +67,4 @@ Android · iOS
 
 ## License
 
-Public — see repository for license details.
+All rights reserved. No license is granted; contact the repository owner for permission.
